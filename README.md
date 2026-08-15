@@ -8,14 +8,25 @@ RPTC（**R**eusable **P**rogram-**T**ool **C**omposition）是一个 DeepSeek Ha
 
 实现方式：DSH 的 `code`（PTC 模式）preset 拷贝 + `tool-presentation(mode: both)` + 一个零依赖插件（`preset/lib/`）。详见 [DESIGN.md](DESIGN.md)。
 
-## 安装（git 安装，推荐）
+## 安装
+
+### 方式一：npm（推荐）
 
 ```powershell
-# 1. 装进 harness 的 web profile（官方命令，转发 pnpm，支持 git URL）
-dsh plugin --profile web add git+https://github.com/ytfh44/dsh-rptc.git
+# 1. 装进 harness 的 web profile（官方命令，转发 pnpm，从 npm registry 安装）
+dsh plugin --profile web add dsh-rptc
 
 # 2. 运行随包安装器：把包内 preset/ 接进 roster（默认混合布局，见下）
 npx dsh-rptc install --default   # --default：顺便把新会话默认模式设为 rptc
+```
+
+（也可以 `npm install -g dsh-rptc` 全局安装后运行 `dsh-rptc install --default`。）
+
+### 方式二：git 直装（无需 npm 账号）
+
+```powershell
+dsh plugin --profile web add git+https://github.com/ytfh44/dsh-rptc.git
+npx dsh-rptc install --default
 ```
 
 `install` 做的事：
