@@ -26,6 +26,12 @@
   "engines": {
     "node": ">=18"
   },
+  "scripts": {
+    "test": "node test/engine.test.mjs && node test/composition.test.mjs && node test/guidance/render.test.mjs",
+    "test:integration": "node test/integration.probe.mjs",
+    "test:eval": "node test/guidance/run-eval.mjs",
+    "test:eval:one": "node test/guidance/run-eval.mjs"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/<you>/dsh-rptc.git"

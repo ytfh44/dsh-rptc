@@ -106,7 +106,7 @@ Persistence discipline: rptc_persist rewrites this preset's composition file and
     name: 'rptc_list',
     description:
       'List the solidified RPTC tools: live registrations in this process (name, step count, description, persisted-on-disk state) and any tools found on disk but not live.',
-    parameters: {},
+    parameters: { type: 'object', additionalProperties: false, properties: {} },
     output: { schema: { type: 'string' }, render: textRenderer },
     async execute() {
       const lines = []

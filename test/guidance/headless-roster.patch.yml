@@ -1,0 +1,15 @@
+# Eval overlay for a THROWAWAY DSH_HOME: give the headless profile the preset
+# roster row (the web bundle supplies it in the web profile), defaulting to
+# rptc, plus a plugin that composes the preset into the headless agent's
+# setup (the web app does this via the api-proxy; headless does not).
+# The CLI forces the SHIPPED preset root into the row's `roots`, so the eval
+# preset is discovered through the default includeUserRoot pointing at the
+# throwaway home's .agent-presets.
+- insert:
+    - id: agent-presets
+      name: '@deepseek-ai/dsh-agent-presets'
+      config:
+        default: rptc
+
+    - id: rptc-eval-compose
+      name: './eval-compose.plugin.mjs'
