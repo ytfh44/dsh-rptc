@@ -4,6 +4,7 @@
 // identity. No model involved.
 // Run: node test/guidance/render.test.mjs
 import assert from 'node:assert/strict'
+import { rmSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { bootHarness, renderPrompt } from './harness.mjs'
 
@@ -86,4 +87,5 @@ assert.equal(ungated.isError, true, 'persist without ack is rejected')
 assert.ok(ungated.error.message.includes('acknowledged'), 'rejection names the requirement')
 
 console.log('all guidance-render checks passed')
+rmSync(h.tempRoot, { recursive: true, force: true })
 process.exit(0)

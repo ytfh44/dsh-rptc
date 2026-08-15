@@ -6,8 +6,8 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { execSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { tmpdir, homedir } from 'node:os'
 import { join } from 'node:path'
-import { homedir } from 'node:os'
 import { createRequire } from 'node:module'
 
 const dshHome = process.env.DSH_HOME || join(homedir(), '.dsh')
@@ -39,14 +39,14 @@ export const { createScope, scopeOf, scopeParentOf } = require('@deepseek-ai/dsh
  *   parents it to the standing mount via roster.mount, and assigns `agent`.
  */
 export async function bootHarness({ presetId = 'rptc-test', compose, libJunction }) {
-  const tempRoot = new URL('../.probe-rptc-guidance/', import.meta.url)
-  const presetDir = new URL(`./${presetId}/`, tempRoot)
+  const tempRoot = join(tmpdir(), `rptc-harness-${process.pid}-${Date.now()}`)
+  const presetDir = join(tempRoot, presetId)
   rmSync(tempRoot, { recursive: true, force: true })
   mkdirSync(presetDir, { recursive: true })
   if (libJunction) {
-    execSync(`cmd /c mklink /J "${presetDir.pathname.replace(/\//g, '\\').slice(1)}lib" "${libJunction}"`)
+    execSync(`cmd /c mklink /J "${presetDir.replace(/\\/g, '\\')}\\lib" "${libJunction}"`)
   }
-  writeFileSync(new URL('./agent.cordis.yml', presetDir), compose)
+  writeFileSync(join(presetDir, 'agent.cordis.yml'), compose)
 
   const root = new Context()
   root.baseUrl = pathToFileURL(join(profileDir, '/')).href // bare row names resolve from the harness install
@@ -57,7 +57,7 @@ export async function bootHarness({ presetId = 'rptc-test', compose, libJunction
   await root.plugin(LocalFileSystem)
   await root.plugin(AgentPresets, {
     default: presetId,
-    roots: [{ path: fileURLToPath(tempRoot), trust: 'user' }],
+    roots: [{ path: tempRoot, trust: 'user' }],
     includeUserRoot: false,
   })
 
