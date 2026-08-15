@@ -12,7 +12,7 @@ RPTC（**R**eusable **P**rogram-**T**ool **C**omposition）是一个 DeepSeek Ha
 
 ```powershell
 # 1. 装进 harness 的 web profile（官方命令，转发 pnpm，支持 git URL）
-dsh plugin --profile web add git+https://github.com/<you>/dsh-rptc.git
+dsh plugin --profile web add git+https://github.com/ytfh44/dsh-rptc.git
 
 # 2. 运行随包安装器：把包内 preset/ 接进 roster（默认混合布局，见下）
 npx dsh-rptc install --default   # --default：顺便把新会话默认模式设为 rptc
