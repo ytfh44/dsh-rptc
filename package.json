@@ -1,6 +1,6 @@
 {
   "name": "dsh-rptc",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "RPTC (Reusable Program-Tool Composition) — a DeepSeek Harness agent preset that is the full superset of standard mode and PTC (Code Mode), with tool-chain solidification: freeze recurring multi-tool chains into one reusable tool (define/update/undefine at runtime, persist on explicit user command).",
   "type": "module",
   "bin": {
