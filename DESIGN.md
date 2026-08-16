@@ -56,3 +56,5 @@
 3. **集成**：`test/integration.probe.mjs` —— 真实 `tools`/`systemPrompt`/`fs` 服务 + 真实常驻挂载 + 真实工具流水线：挂载 → 工具可见 → 空列表 → `rptc_define`（含重名/未知步骤拒绝）→ 执行链（嵌套分发返回值正确）→ `rptc_persist` 门禁（无 ack 拒绝）→ 写入区块 → 注销 → 代际重挂载 → **持久化工具从磁盘复活并可执行** → 快照清空 → 再挂载 → 工具消失。全绿。
 4. **真实会话**：headless profile 验证了普通装配（该 profile 无 roster，仅全局层）；真实 RPTC 会话留给用户在 Web GUI 新建会话实测（`rptc_list` → `rptc_define` → 用户下令 `rptc_persist` → 再开会话仍在）。
 5. **指引正确性（三层永久测试）**：见 `test/guidance/`。组装层（`composition.test.mjs`，结构不变量）、渲染层（`render.test.mjs`，rptc:rules 段与门禁文本确实进入组装提示词；实测抓到 `rptc_list` 的 `parameters` 缺 `type:'object'` 被 provider 拒绝并修复）、行为层（`run-eval.mjs`，10 个边界场景对真实 DeepSeek 会话日志做 `tool/call` 断言；评测用一次性假 DSH_HOME 隔离，永不触碰真实安装）。
+6. **第一性可测性重构**：引擎与插件按第一性拆为独立模块，每个模块配独立不变量测试（`test/*.test.mjs`，全部可无 harness 运行）——`refs.js`（引用语义）、`program-preamble.js`（注入安全）、`program-step.js`（运行时桥接）、`registry.js`（生命周期，注入接缝）、`persist-service.js`（门禁+版本防护，假 fs）、`management-tools.js`（schema+委托）、`doctrine.js`（提示词文本单一来源）；`rptc.plugin.js` 降为薄组合层。
+7. **提示词显眼度**：`rptc:headline` 段（order -90）紧跟身份行、先于 persona 渲染，是能力清单；`rptc:rules`（order 90）承载完整纪律；doctrine.js 单一文本源，`doctrine.test.mjs` 钉死源顺序与 `render.test.mjs` 钉死渲染位置。
