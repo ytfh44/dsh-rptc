@@ -34,6 +34,20 @@ assert.ok(validateSpec({ ...GOOD_SPEC, steps: [] }).length > 0, 'empty steps rej
 assert.ok(validateSpec({ ...GOOD_SPEC, steps: [{ tool: 'a', args: { x: '$2.field' } }] }).length > 0, 'forward step ref rejected')
 assert.ok(validateSpec({ ...GOOD_SPEC, steps: [GOOD_SPEC.steps[0], { tool: 'b', args: { x: '$1.y' } }] }).length === 0, 'backward ref ok')
 
+// ── program steps (full run_code inside a solidified tool) ────────────────
+const PROG_STEP = { program: 'const out = await tools.read_file({ path: $params.path }); return out.lines.length' }
+assert.deepEqual(validateSpec({ ...GOOD_SPEC, steps: [PROG_STEP] }), [], 'program step passes')
+assert.deepEqual(
+  validateSpec({ ...GOOD_SPEC, steps: [{ tool: 'pwsh', args: {} }, PROG_STEP] }),
+  [],
+  'mixed tool+program chain passes',
+)
+assert.ok(validateSpec({ ...GOOD_SPEC, steps: [{ program: '   ' }] }).length > 0, 'blank program rejected')
+assert.ok(validateSpec({ ...GOOD_SPEC, steps: [{ tool: 'a', program: 'x' }] }).length > 0, 'tool+program in one step rejected')
+assert.ok(validateSpec({ ...GOOD_SPEC, steps: [{ args: {} }] }).length > 0, 'step with neither tool nor program rejected')
+assert.ok(validateSpec({ ...GOOD_SPEC, steps: [{ program: 'return $2.x' }] }).length > 0, 'forward step ref inside program rejected')
+assert.deepEqual(validateSpec({ ...GOOD_SPEC, steps: [{ tool: 'pwsh', args: {} }, { program: 'return $1.stdout' }] }), [], 'backward ref inside program ok')
+
 // ── resolveArgs ────────────────────────────────────────────────────────────
 
 const results = [{ stdout: 'file-a\nfile-b\n' }, { title: 'Hi', count: 3 }]

@@ -91,6 +91,12 @@ function resolveWholeRef(token, params, results) {
  * problems; an empty array means the spec is well-formed. This checks shape
  * and reference syntax only — tool existence and registry compatibility are
  * checked by the caller at registration time.
+ *
+ * Step shapes (exactly one kind per step):
+ *   - `{ tool, args? }` — one nested tool dispatch (declarative);
+ *   - `{ program }` — a full run_code program body (TypeScript, async
+ *     function body semantics; `$params.*` and `$<n>.*` are available as
+ *     const declarations the engine injects before the body).
  */
 export function validateSpec(spec) {
   const errors = []
@@ -119,19 +125,29 @@ export function validateSpec(spec) {
       errors.push(`step ${i + 1}: must be an object`)
       return
     }
-    if (typeof step.tool !== 'string' || !step.tool.trim()) {
-      errors.push(`step ${i + 1}: tool must be a non-empty string`)
+    const hasTool = typeof step.tool === 'string' && step.tool.trim() !== ''
+    const hasProgram = typeof step.program === 'string'
+    if (hasTool && hasProgram) {
+      errors.push(`step ${i + 1}: cannot declare both tool and program in one step`)
     }
-    if (step.args !== undefined && !isPlainObject(step.args)) {
+    if (!hasTool && !hasProgram) {
+      errors.push(`step ${i + 1}: must declare a tool or a program`)
+    }
+    if (hasTool && step.args !== undefined && !isPlainObject(step.args)) {
       errors.push(`step ${i + 1}: args must be an object`)
     }
-    const args = step.args ?? {}
-    walkRefs(args, (ref, where) => {
+    if (hasProgram && step.program.trim() === '') {
+      errors.push(`step ${i + 1}: program must be a non-empty string`)
+    }
+    // Reference scan: declarative args AND program text may reference
+    // $params.* and earlier steps; forward step references are rejected.
+    const scan = hasProgram ? step.program : (step.args ?? {})
+    walkRefs(scan, (ref) => {
       const sm = ref.match(/^\$([1-9][0-9]*)/)
       if (sm) {
         const target = Number(sm[1])
         if (target >= i + 1) {
-          errors.push(`step ${i + 1}: ${where} references step ${target}, which runs later — chains can only reference earlier steps`)
+          errors.push(`step ${i + 1}: references step ${target}, which runs later — chains can only reference earlier steps`)
         }
       }
     })
