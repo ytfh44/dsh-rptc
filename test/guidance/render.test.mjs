@@ -7,16 +7,16 @@ import assert from 'node:assert/strict'
 import { rmSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { bootHarness, renderPrompt } from './harness.mjs'
+import { PERSONA_TEXT } from '../../preset/lib/doctrine.js'
 
+const personaYaml = PERSONA_TEXT.split('\n').map((line) => `      ${line}`).join('\n')
 const h = await bootHarness({
   compose: `# guidance-render test preset: the RPTC guidance rows
 - id: persona
   name: '@deepseek-ai/dsh-persona'
   config:
-    text: >-
-      You are an RPTC agent powered by the {{model}} model. Your working directory is {{cwd}}.
-
-      RPTC — Reusable Program-Tool Composition — is the superset mode: everything standard mode (native tool calls) and PTC mode (run_code programs) can do, you can do, plus tool solidification. Single-step work: call the native tool directly. Multi-step mechanical flows: chain tools in one run_code program. SOLIDIFY: the moment a chain recurs or you foresee reuse, freeze it into one reusable tool with rptc_define instead of re-writing the chain — this is the core value of this mode. Persistence is gated on explicit user command: only rptc_persist (which requires acknowledged: true) writes tools into the preset composition, affecting every future session.
+    text: |-
+${personaYaml}
 - id: rptc
   name: cordis:group
   group: true
@@ -43,8 +43,14 @@ root.systemPrompt.section({
 root.systemPrompt.variable('model', () => 'test-model')
 root.systemPrompt.variable('cwd', () => 'C:\\probe')
 
-// ── the doctrine section ───────────────────────────────────────────────────
+// ── the doctrine sections ──────────────────────────────────────────────────
 const assembly = await root.systemPrompt.assemble({ scope: agent })
+const headline = assembly.sections.find((s) => s.name === 'rptc:headline')
+assert.ok(headline, 'rptc:headline section registered')
+assert.ok(headline.text.includes('CAPABILITIES'), 'headline is a capability billboard')
+assert.ok(headline.text.includes('SOLIDIFY'), 'headline carries the solidification directive')
+assert.ok(headline.text.includes('{program:'), 'headline advertises full run_code program steps')
+assert.ok(headline.text.includes('acknowledged: true'), 'headline states the persistence gate')
 const rules = assembly.sections.find((s) => s.name === 'rptc:rules')
 assert.ok(rules, 'rptc:rules section registered')
 assert.ok(rules.text.includes('SOLIDIFY'), 'doctrine carries the solidification directive')
@@ -57,10 +63,16 @@ const persona = assembly.sections.find((s) => s.name.includes('persona'))
 assert.ok(persona, 'persona section present')
 assert.ok(persona.text.includes('RPTC'), 'persona carries the mode identity')
 
-// the assembled prompt actually contains both, doctrine before tool guidance
+// the assembled prompt renders headline BEFORE persona BEFORE tool guidance
 const rendered = renderPrompt(assembly)
 assert.ok(rendered.includes('Reusable Program-Tool Composition'), 'assembled prompt contains the doctrine')
-assert.ok(rendered.indexOf('TOOL-GUIDANCE-MARKER') > rendered.indexOf('Reusable Program-Tool Composition'), 'doctrine renders before tool-guidance sections')
+const idxHeadline = rendered.indexOf('CAPABILITIES (read first)')
+const idxPersona = rendered.indexOf('You are an RPTC agent')
+const idxGuidance = rendered.indexOf('TOOL-GUIDANCE-MARKER')
+assert.ok(idxHeadline !== -1 && idxPersona !== -1 && idxGuidance !== -1, 'all anchors present')
+assert.ok(idxHeadline < idxPersona, 'headline renders before the persona (most visible slot)')
+assert.ok(idxPersona < idxGuidance, 'persona renders before tool guidance')
+assert.ok(rendered.indexOf('TOOL-GUIDANCE-MARKER') > rendered.indexOf('SOLIDIFY'), 'doctrine renders before tool-guidance sections')
 
 // ── tool schemas reach the model ───────────────────────────────────────────
 const schemas = root.tools.schemas(agent)

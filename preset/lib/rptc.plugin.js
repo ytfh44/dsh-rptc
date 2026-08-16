@@ -21,6 +21,7 @@
 
 import { validateSpec, compileChain } from './chain.js'
 import { replacePersistedBlock, parsePersistedIds } from './persist-block.js'
+import { HEADLINE_SECTION, RULES_SECTION } from './doctrine.js'
 
 export const name = 'dsh-rptc'
 export const inject = ['tools', 'systemPrompt']
@@ -86,29 +87,12 @@ export function apply(ctx) {
     },
   })
 
-  // ── doctrine prompt section (order 90, before tool guidance 100–199) ──
-  ctx.systemPrompt.section({
-    name: 'rptc:rules',
-    order: 90,
-    text: `# RPTC solidification doctrine (must-read)
-
-You are RPTC — Reusable Program-Tool Composition — the full superset of standard mode and PTC (Code Mode). Native tool schemas AND run_code are both live; there is no code-only restriction.
-
-- Single-step work: call the native tool directly.
-- Multi-step mechanical flows: chain the tools in one run_code program (PTC).
-- SOLIDIFY (strongly recommended): the moment the same chain appears a second time, or you foresee reuse, freeze it into one reusable tool with rptc_define instead of re-writing the chain. Solidification is the core value of this mode: prefer defining a tool over repeating a chain.
-
-Reusability rules for solidified tools:
-1. Parameterize EVERYTHING that varies (paths, keys, targets, thresholds, texts) as call parameters — never bake in values from this session. Steps reference parameters with $params.<name> and earlier step results with $<step>.<field>.
-2. Names: snake_case, verb_noun (e.g. collect_commit_stats), matching [a-z][a-z0-9_]*.
-3. Declare precise parameters (JSON Schema) and a simple output.schema (type + properties/items/oneOf; annotations only).
-4. Prefer small, single-purpose chains over one mega-tool; a chain may call other solidified tools — composition is free, so define dependencies first.
-5. PROGRAM STEPS: when a step needs control flow (branching, loops, concurrency, error recovery) beyond fixed order, use a full run_code program step: {program: "<TypeScript body>"}. Inside the body, $params.* and $<n>.* are const declarations (same vocabulary as declarative args), and tools.<name>(...) binds every visible tool — each call re-enters the pipeline as a nested dispatch, exactly like a direct step; catch ToolCallError to handle failed calls. Return the canonical JSON value (undefined becomes null).
-6. After solidifying, USE the new tool (it appears in the native list and the run_code SDK from the next request).
-7. rptc_list to inspect, rptc_update to modify, rptc_undefine to remove live tools.
-
-Persistence discipline: rptc_persist rewrites this preset's composition file and affects every future session. NEVER call it on your own initiative — only when the user explicitly commands persistence, and always with acknowledged: true.`,
-  })
+  // ── doctrine prompt sections ──────────────────────────────────────────────
+  // rptc:headline renders at order -90 — immediately after the harness
+  // identity, BEFORE the persona: the most visible slot in the prompt.
+  ctx.systemPrompt.section(HEADLINE_SECTION)
+  // rptc:rules carries the full doctrine at order 90, before tool guidance.
+  ctx.systemPrompt.section(RULES_SECTION)
 
   // ── management tools ─────────────────────────────────────────────────────
 
