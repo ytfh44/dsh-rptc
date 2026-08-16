@@ -50,6 +50,40 @@ steps:
 - References may only point at **earlier** steps (no forward refs) — validated at define time.
 - Missing refs fail with a clear step-scoped error at execution; optional data should be passed as parameters with defaults the chain handles.
 
+## Program steps (full run_code inside a tool)
+
+A step may be a **complete run_code program** instead of a declarative call —
+use it whenever the chain needs control flow (branching, loops, concurrency,
+error recovery) beyond fixed order:
+
+```yaml
+steps:
+  - tool: glob
+    args: { pattern: "*.md", path: $params.dir }
+  - program: |
+      const files = $1.paths
+      const results = []
+      for (const file of files.slice(0, 3)) {
+        try {
+          const text = await tools.read_file({ path: file })
+          results.push({ file, head: text.slice(0, 80) })
+        } catch (error) {
+          results.push({ file, error: error.message })   # ToolCallError
+        }
+      }
+      return results
+```
+
+Rules:
+
+- The body is an async function body (erasable TypeScript; `await`/`return` legal at top level), exactly like `run_code`.
+- **`$params.*` and `$<n>.*` are const declarations** injected before the body — the same vocabulary as declarative args, so `$1.paths` above is the glob step's result. Values are embedded as JSON literals (injection-safe).
+- **`tools.<name>(...)` binds every visible tool** — including other solidified tools (chain-in-chain through programs is free). Each call re-enters the full pipeline as a nested dispatch: approval, guards, timeout, results and deferred context all apply, and the call carries the chain's execution token.
+- A failed tool call rejects with `ToolCallError` — `catch (error)` and inspect `error.toolName` to recover.
+- Return the canonical JSON value; returning nothing yields `null` for later steps.
+- Programs run in the worker runtime with the usual budgets; logs from `console.log` are captured into the step error text on failure.
+- Validation treats `$<n>`-shaped tokens anywhere in the program text as step references: avoid `$1.99`-style literals in program text unless you mean a reference.
+
 ## Reusability rules (the point of the exercise)
 
 1. **Parameterize everything that varies** — paths, keys, targets, thresholds, texts. Never bake in values from this session; a solidified tool outlives the session.

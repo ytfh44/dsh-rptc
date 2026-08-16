@@ -48,6 +48,15 @@ function textRenderer(_args, value) {
   return [{ type: 'text', text }]
 }
 
+/** Human summary of a spec's step kinds, e.g. "2 tool + 1 program steps". */
+function stepKindSummary(steps) {
+  const tools = steps.filter((s) => typeof s.tool === 'string').length
+  const programs = steps.length - tools
+  if (programs === 0) return `${steps.length} step${steps.length === 1 ? '' : 's'}`
+  if (tools === 0) return `${programs} program step${programs === 1 ? '' : 's'}`
+  return `${steps.length} steps (${tools} tool, ${programs} program)`
+}
+
 // ── plugin ────────────────────────────────────────────────────────────────
 
 export function apply(ctx) {
@@ -94,8 +103,9 @@ Reusability rules for solidified tools:
 2. Names: snake_case, verb_noun (e.g. collect_commit_stats), matching [a-z][a-z0-9_]*.
 3. Declare precise parameters (JSON Schema) and a simple output.schema (type + properties/items/oneOf; annotations only).
 4. Prefer small, single-purpose chains over one mega-tool; a chain may call other solidified tools — composition is free, so define dependencies first.
-5. After solidifying, USE the new tool (it appears in the native list and the run_code SDK from the next request).
-6. rptc_list to inspect, rptc_update to modify, rptc_undefine to remove live tools.
+5. PROGRAM STEPS: when a step needs control flow (branching, loops, concurrency, error recovery) beyond fixed order, use a full run_code program step: {program: "<TypeScript body>"}. Inside the body, $params.* and $<n>.* are const declarations (same vocabulary as declarative args), and tools.<name>(...) binds every visible tool — each call re-enters the pipeline as a nested dispatch, exactly like a direct step; catch ToolCallError to handle failed calls. Return the canonical JSON value (undefined becomes null).
+6. After solidifying, USE the new tool (it appears in the native list and the run_code SDK from the next request).
+7. rptc_list to inspect, rptc_update to modify, rptc_undefine to remove live tools.
 
 Persistence discipline: rptc_persist rewrites this preset's composition file and affects every future session. NEVER call it on your own initiative — only when the user explicitly commands persistence, and always with acknowledged: true.`,
   })
@@ -116,7 +126,7 @@ Persistence discipline: rptc_persist rewrites this preset's composition file and
       if (names.length === 0) lines.push('  (none — define one with rptc_define)')
       for (const toolName of names) {
         const { spec } = registry.get(toolName)
-        lines.push(`- ${toolName} (${spec.steps.length} steps) — ${spec.description}`)
+        lines.push(`- ${toolName} (${stepKindSummary(spec.steps)}) — ${spec.description}`)
         if (disk.available) {
           lines.push(`  persisted: ${disk.ids.includes(toolName) ? 'yes' : 'no'}`)
         }
@@ -137,7 +147,7 @@ Persistence discipline: rptc_persist rewrites this preset's composition file and
   ctx.tools.register({
     name: 'rptc_define',
     description:
-      'Solidify a chain of tool calls into one reusable tool for this session. Provide a declarative spec: {name, description, parameters (JSON Schema), output: {schema}, steps: [{tool, args}]}. args values may be literals, $params.<name> references to call parameters, or $<n>.<field> references to earlier step results. Every referenced tool must already exist (other solidified tools count — define dependencies first). The tool is available from the next request, both natively and inside run_code.',
+      'Solidify a chain of tool calls into one reusable tool for this session. Provide a declarative spec: {name, description, parameters (JSON Schema), output: {schema}, steps: [{tool, args} | {program}]}. args values may be literals, $params.<name> references to call parameters, or $<n>.<field> references to earlier step results. A step may instead be a full run_code program: {program: "<TypeScript body>"} — inside it $params.* and $<n>.* are const declarations and tools.<name>(...) binds every visible tool (nested dispatch, same pipeline as direct steps; catch ToolCallError). Every referenced tool must already exist (other solidified tools count — define dependencies first). The tool is available from the next request, both natively and inside run_code.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -161,7 +171,7 @@ Persistence discipline: rptc_persist rewrites this preset's composition file and
         },
         steps: {
           type: 'array',
-          description: 'ordered chain: [{tool, args}] — args may reference $params.<name> and $<n>.<field>',
+          description: 'ordered chain: [{tool, args}] and/or [{program}] — args may reference $params.<name> and $<n>.<field>; program is a run_code TypeScript body using the same references plus tools.<name>(...)',
           items: { type: 'object' },
         },
       },
@@ -278,7 +288,7 @@ Persistence discipline: rptc_persist rewrites this preset's composition file and
     }
     for (let i = 0; i < spec.steps.length; i++) {
       const step = spec.steps[i]
-      if (!ctx.tools.get(step.tool)) {
+      if (typeof step.tool === 'string' && !ctx.tools.get(step.tool)) {
         throw new Error(`step ${i + 1} references '${step.tool}', which is not a visible tool — define dependencies first`)
       }
     }
@@ -286,7 +296,7 @@ Persistence discipline: rptc_persist rewrites this preset's composition file and
     const dispose = ctx.tools.register(tool)
     registry.set(spec.name, { spec, dispose })
     return (
-      `Solidified '${spec.name}' (${spec.steps.length} steps).\n` +
+      `Solidified '${spec.name}' (${stepKindSummary(spec.steps)}).\n` +
       `It is now live: callable natively and as tools.${spec.name}(...) inside run_code from the next request.\n` +
       `Persist it (only on explicit user command) with rptc_persist.`
     )
@@ -303,7 +313,7 @@ Persistence discipline: rptc_persist rewrites this preset's composition file and
     if (errors.length > 0) throw new Error(`invalid chain spec:\n- ${errors.join('\n- ')}`)
     for (let i = 0; i < next.steps.length; i++) {
       const step = next.steps[i]
-      if (!ctx.tools.get(step.tool)) {
+      if (typeof step.tool === 'string' && !ctx.tools.get(step.tool)) {
         throw new Error(`step ${i + 1} references '${step.tool}', which is not a visible tool — define dependencies first`)
       }
     }
@@ -311,7 +321,7 @@ Persistence discipline: rptc_persist rewrites this preset's composition file and
     const tool = compileChain(ctx, next)
     const dispose = ctx.tools.register(tool)
     registry.set(toolName, { spec: next, dispose })
-    return `Updated '${toolName}' (${next.steps.length} steps). Persisted copies update on the next rptc_persist.`
+    return `Updated '${toolName}' (${stepKindSummary(next.steps)}). Persisted copies update on the next rptc_persist.`
   }
 
   function undefineTool(toolName) {
