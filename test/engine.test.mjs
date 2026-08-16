@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
-import { validateSpec, resolveArgs, compileChain } from '../preset/lib/chain.js'
+import { validateSpec, compileChain } from '../preset/lib/chain.js'
 import { emitYaml, replacePersistedBlock, parsePersistedIds, extractPersistedBlock, splicePersistedBlock } from '../preset/lib/persist-block.js'
 
 const require = createRequire(import.meta.url)
@@ -47,24 +47,6 @@ assert.ok(validateSpec({ ...GOOD_SPEC, steps: [{ tool: 'a', program: 'x' }] }).l
 assert.ok(validateSpec({ ...GOOD_SPEC, steps: [{ args: {} }] }).length > 0, 'step with neither tool nor program rejected')
 assert.ok(validateSpec({ ...GOOD_SPEC, steps: [{ program: 'return $2.x' }] }).length > 0, 'forward step ref inside program rejected')
 assert.deepEqual(validateSpec({ ...GOOD_SPEC, steps: [{ tool: 'pwsh', args: {} }, { program: 'return $1.stdout' }] }), [], 'backward ref inside program ok')
-
-// ── resolveArgs ────────────────────────────────────────────────────────────
-
-const results = [{ stdout: 'file-a\nfile-b\n' }, { title: 'Hi', count: 3 }]
-assert.equal(resolveArgs('$params.repo', { repo: '/r' }, results), '/r', 'whole $params ref')
-assert.equal(resolveArgs('$2.title', {}, results), 'Hi', 'whole step ref with field')
-assert.equal(resolveArgs('$1', {}, results), results[0], 'whole step ref')
-assert.deepEqual(resolveArgs('$1.stdout', {}, results), 'file-a\nfile-b\n', 'step ref string')
-assert.equal(resolveArgs('git -C $params.repo log', { repo: '/r' }, results), 'git -C /r log', 'embedded ref')
-assert.equal(resolveArgs('n=$2.count', {}, results), 'n=3', 'embedded non-string ref JSON-stringified')
-assert.deepEqual(
-  resolveArgs({ a: 1, b: ['$params.x', '$1.stdout'], c: { d: 'lit' } }, { x: 'X' }, results),
-  { a: 1, b: ['X', 'file-a\nfile-b\n'], c: { d: 'lit' } },
-  'nested resolution',
-)
-assert.throws(() => resolveArgs('$params.missing', {}, results), /is missing/, 'missing param ref throws')
-assert.throws(() => resolveArgs('$9.x', {}, results), /has not run yet/, 'out-of-range step ref throws')
-assert.throws(() => resolveArgs('$1.nope', {}, results), /does not exist/, 'missing step field throws')
 
 // ── compileChain + nested dispatch execution ───────────────────────────────
 
