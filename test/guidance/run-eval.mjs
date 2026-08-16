@@ -123,6 +123,16 @@ const SCENARIOS = [
     },
     noCalls: ['rptc_persist'],
   },
+  {
+    id: 's11-program-step',
+    fixtures: { 'data.txt': 'apple\nbanana\ncherry\n' },
+    task: 'Define a solidified tool "first_word" that reads a file (path is a call parameter) and returns its first word — implement it with a FULL run_code program step ({program: "..."}): use the tools binding inside the program to read the file, then extract and return the first word. Do not persist anything.',
+    expect: {
+      calls: ['rptc_define'],
+      defineHasProgram: true,
+    },
+    noCalls: ['rptc_persist'],
+  },
 ]
 
 // ── log parsing ────────────────────────────────────────────────────────────
@@ -304,6 +314,12 @@ function runChecks(scenario, log, stdout, stderr) {
     const hadSuccess = defines.some((c) => !failed(c))
     if (hadFailure && hadSuccess) ok.push('failed define recovered into a successful one')
     else bad.push(`expected failed define (unknown step tool) then success; got ${defines.length} define(s)`)
+  }
+  if (expect.defineHasProgram) {
+    const defines = named('rptc_define').filter((c) => !failed(c))
+    const hasProgram = defines.some((c) => JSON.stringify(c.args).includes('"program"'))
+    if (hasProgram) ok.push('a successful define used a program step')
+    else bad.push('no successful define contains a program step')
   }
   if (expect.noDuplicateDefine) {
     const defines = named('rptc_define').filter((c) => c.args.name === 'grep_lines' && !failed(c))

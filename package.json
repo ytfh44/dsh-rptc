@@ -27,7 +27,7 @@
     "node": ">=18"
   },
   "scripts": {
-    "test": "node test/engine.test.mjs && node test/composition.test.mjs && node test/guidance/render.test.mjs",
+    "test": "node test/engine.test.mjs && node test/program-preamble.test.mjs && node test/program-step.test.mjs && node test/composition.test.mjs && node test/guidance/render.test.mjs",
     "test:integration": "node test/integration.probe.mjs",
     "test:eval": "node test/guidance/run-eval.mjs",
     "test:eval:one": "node test/guidance/run-eval.mjs"

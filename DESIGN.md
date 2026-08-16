@@ -30,6 +30,7 @@
 |---|---|---|---|
 | D1 | 超集如何做到 | 从 `code` 拷贝，`tool-presentation(mode: both)` | 原生 schema 直接可调（标准模式）+ run_code/SDK（PTC）；无 code-only 规则。代价：每请求固定 token 成本更高、KV 前缀更大——超集的明码标价 |
 | D2 | 固化工具的规约形态 | **声明式链规约**（纯数据：`steps: [{tool, args}]`，`$params.*` 参数引用、`$n.*` 步骤结果引用） | 可序列化→可持久化/审查/diff/手改；参数化一等公民→可复用；链可引链→组合免费；每步走原生流水线。控制流（分支/循环/并发）留在 run_code 现写。否决"捕获 run_code 源码模板化重跑"：文本替换脆弱、不可审查、worker 往返重、实现重（留作 v1 后扩展） |
+| D2b | 完整 run_code（修订） | 步骤形态扩展为 `{tool, args} \| {program}`：**程序步**内嵌完整 run_code 程序体，`$params`/`$n` 以**前导 const 声明**注入（绑定全局名禁止 `$`——运行时语言可移植子集），`tools.*` 绑定逐调用嵌套分发（parent=链 token）；程序步结果与声明式步骤结果双向流动 | 实现分模块：校验（C1）→前导生成（C2）→执行器（C3，契约：运行时成功字段 `value`，集成实测修正）→链分发（C4）→插件表面（C5）→真实 worker 集成证明（C6）；"捕获源码模板化重跑"仍否决——程序步是原样程序+注入常量，无文本替换 |
 | D3 | 固化机制 | 零依赖插件 `lib/rptc.plugin.js`：isolate realm 内 `rptc` 服务 + 5 个管理工具；`lib/chain.js` 引擎编译 spec → ToolDefinition → `ctx.tools.register`；execute 用 `ctx.tools.execute` 嵌套分发（`parent: exec.token`） | 完全走 DSH 原生接缝；零裸依赖绕开解析坑（只允许 node: 内建与包内相对文件） |
 | D4 | 可复用性如何保证 | 系统提示词（persona + `rptc:rules` 段 order 90）强建议：链第二次出现即固化；一切变化量参数化；动词_名词命名；精确 schema；小链优于巨链；链可引链（先定义依赖）；固化后立刻改用。配套 `solidify-workflows` skill | 参数化 + 组合性 + 类型化接口 = 复用生态 |
 | D5 | 持久化到哪 | `$DSH_HOME/.agent-presets/rptc/agent.cordis.yml` 的 `# ── RPTC persisted ──` 区块（每工具一行 `name: './lib/rptc-tool.js'` + `config.spec`），`rptc_persist` 全量幂等快照重写 | 文件是唯一组装编辑器（代际机制）；用户自有根；不碰宿主；升级可合并 |
