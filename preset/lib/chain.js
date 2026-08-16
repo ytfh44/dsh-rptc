@@ -10,6 +10,8 @@
 // directory where bare package imports cannot resolve. It therefore has ZERO
 // bare imports by design — only node: builtins and relative files are safe.
 
+import { executeProgramStep } from './program-step.js'
+
 const NAME_RE = /^[a-z][a-z0-9_]{0,63}$/
 const IDENT = '[A-Za-z_][A-Za-z0-9_]*'
 const PARAMS_REF = new RegExp(`^\\$params(?:\\.[A-Za-z_][A-Za-z0-9_]*)+$`)
@@ -196,6 +198,16 @@ export function compileChain(ctx, spec) {
       const results = []
       for (let i = 0; i < spec.steps.length; i++) {
         const step = spec.steps[i]
+        if (typeof step.program === 'string') {
+          // Full run_code step: the program body runs in the code runtime
+          // with $params/$n consts and the `tools` SDK bindings.
+          try {
+            results.push(await executeProgramStep(ctx, step.program, args, results, exec))
+          } catch (error) {
+            throw new Error(`RPTC step ${i + 1} (program): ${error.message}`)
+          }
+          continue
+        }
         let stepArgs
         try {
           stepArgs = resolveArgs(step.args ?? {}, args, results)

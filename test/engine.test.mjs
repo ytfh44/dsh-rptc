@@ -71,6 +71,9 @@ assert.throws(() => resolveArgs('$1.nope', {}, results), /does not exist/, 'miss
 const calls = []
 const fakeCtx = {
   tools: {
+    schemas() {
+      return [{ name: 'probe_echo' }]
+    },
     async execute(input) {
       calls.push(input)
       if (input.name === 'boom') {
@@ -114,6 +117,63 @@ const deferSpec = { ...GOOD_SPEC, steps: [{ tool: 'ctx_defer', args: {} }] }
 const exec2 = { ...exec, deferred: [] }
 await compileChain(fakeCtx, deferSpec).execute({}, exec2)
 assert.equal(exec2.deferred.length, 1, 'nested contexts deferred')
+
+// ── program steps: full run_code inside a solidified tool ──────────────────
+const progRuns = []
+const fakeRuntime = {
+  async run(request) {
+    progRuns.push(request)
+    // simulate a worker evaluating the body: expose preamble consts and the
+    // tools bindings to the caller for flow assertions
+    return { logs: [], result: 'prog-out' }
+  },
+}
+const chainCtx = {
+  tools: fakeCtx.tools,
+  get(key) {
+    return key === 'codeRuntime' ? fakeRuntime : undefined
+  },
+}
+
+// pure program chain: preamble carries $params, result is the step value
+const pureProgram = compileChain(chainCtx, {
+  name: 'pure_prog',
+  description: 'd',
+  steps: [{ program: 'return tools.probe_echo({ x: $params.v })' }],
+})
+const progValue = await pureProgram.execute({ v: 'hi' }, exec)
+assert.equal(progValue, 'prog-out', 'program step result is the chain value')
+assert.ok(progRuns[0].program.startsWith('const $params = {"v":"hi"};'), 'program receives $params consts')
+
+// mixed chain: tool -> program -> tool, values flow both ways
+const mixedSpec = {
+  name: 'mixed_chain',
+  description: 'd',
+  steps: [
+    { tool: 'pwsh', args: { command: 'echo hi' } },
+    { program: 'const n = $1.stdout.length; return n' },
+    { tool: 'probe_echo', args: { x: '$2' } },
+  ],
+}
+const mixed = compileChain(chainCtx, mixedSpec)
+const mixedValue = await mixed.execute({}, exec)
+assert.equal(mixedValue.out, 'probe_echo:{"x":"prog-out"}', 'program step value flows into a later tool step')
+assert.ok(progRuns[1].program.includes('const $1 = {'), 'tool step result declared for the program')
+assert.ok(progRuns[1].program.includes('"stdout":"git-log-output"'), 'tool step stdout carried into the program')
+
+// program failure is attributed to the step
+const badProgram = compileChain(chainCtx, {
+  name: 'bad_prog',
+  description: 'd',
+  steps: [{ program: 'return missing_var' }],
+})
+fakeRuntime.run = async () => ({ logs: ['L'], error: { kind: 'ReferenceError', message: 'missing_var is not defined' } })
+await assert.rejects(badProgram.execute({}, exec), /RPTC step 1 \(program\): program step failed \(ReferenceError\)/, 'program failure attributed')
+
+// missing runtime: clear error mentioning the runtime requirement
+const noRuntimeCtx = { tools: fakeCtx.tools, get: () => undefined }
+const progNoRuntime = compileChain(noRuntimeCtx, { name: 'x', description: 'd', steps: [{ program: 'return 1' }] })
+await assert.rejects(progNoRuntime.execute({}, exec), /requires a code runtime/, 'missing runtime is a clear error')
 
 // ── persisted-block round trip ─────────────────────────────────────────────
 
