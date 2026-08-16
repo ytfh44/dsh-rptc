@@ -125,7 +125,7 @@ const fakeRuntime = {
     progRuns.push(request)
     // simulate a worker evaluating the body: expose preamble consts and the
     // tools bindings to the caller for flow assertions
-    return { logs: [], result: 'prog-out' }
+    return { logs: [], value: 'prog-out' }
   },
 }
 const chainCtx = {

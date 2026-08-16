@@ -41,7 +41,7 @@ const runs = []
 const runtimeOk = {
   async run(request) {
     runs.push(request)
-    return { logs: ['log1'], result: { ok: true } }
+    return { logs: ['log1'], value: { ok: true } }
   },
 }
 const { ctx } = makeCtx({ runtime: runtimeOk })
@@ -94,11 +94,11 @@ assert.deepEqual(bound.sort(), ['other_tool', 'probe_echo'], 'every visible tool
   const fakeRun = async (request) => {
     try {
       await request.bindings[0].functions.bad_tool({})
-      return { logs: [], result: undefined }
+      return { logs: [], value: undefined }
     } catch (error) {
       assert.equal(error.message, 'kaboom', 'binding surfaces the tool error message')
       assert.equal(error.toolName, 'bad_tool', 'binding carries the tool name')
-      return { logs: [], error: { kind: 'binding', message: error.message }, result: undefined }
+      return { logs: [], error: { kind: 'binding', message: error.message }, value: undefined }
     }
   }
   const c = { tools: failCtx.tools, get: (k) => (k === 'codeRuntime' ? { run: fakeRun } : undefined) }
@@ -113,7 +113,7 @@ assert.deepEqual(bound.sort(), ['other_tool', 'probe_echo'], 'every visible tool
 {
   const failing = {
     async run() {
-      return { logs: ['oops-line'], error: { kind: 'TypeError', message: 'x is not a function' }, result: undefined }
+      return { logs: ['oops-line'], error: { kind: 'TypeError', message: 'x is not a function' }, value: undefined }
     },
   }
   const c = makeCtx({ runtime: failing }).ctx
@@ -126,7 +126,7 @@ assert.deepEqual(bound.sort(), ['other_tool', 'probe_echo'], 'every visible tool
 
 // ── undefined result -> null; bare runtime result tolerated ────────────────
 {
-  const empty = { async run() { return { logs: [], result: undefined } } }
+  const empty = { async run() { return { logs: [], value: undefined } } }
   const c = makeCtx({ runtime: empty }).ctx
   assert.equal(await executeProgramStep(c, 'return undefined', {}, [], exec), null, 'undefined result normalizes to null')
   const bare = { async run() { return undefined } }

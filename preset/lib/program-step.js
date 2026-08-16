@@ -65,5 +65,5 @@ export async function executeProgramStep(ctx, program, args, results, exec) {
     const logs = outcome.logs.length > 0 ? `\nCaptured output:\n${outcome.logs.join('\n')}` : ''
     throw new Error(`program step failed (${outcome.error.kind}): ${outcome.error.message}${logs}`)
   }
-  return outcome.result === undefined ? null : outcome.result
+  return outcome.value === undefined ? null : outcome.value
 }

@@ -35,6 +35,7 @@ const { AgentPresets } = require('@deepseek-ai/dsh-agent-presets')
 const SystemPrompt = mod('@deepseek-ai/dsh-system-prompt')
 const ToolRuntime = mod('@deepseek-ai/dsh-tools')
 const LocalFileSystem = mod('@deepseek-ai/dsh-fs-local')
+const WorkerThreadCodeRuntime = mod('@deepseek-ai/dsh-code-runtime-worker-thread')
 const { createScope } = require('@deepseek-ai/dsh-scope')
 
 const probeRoot = new URL('../.probe-rptc-root/', import.meta.url)
@@ -64,6 +65,7 @@ root.loader.builtins.group = Group // what dsh-app-boot registers at host boot
 await root.plugin(SystemPrompt)
 await root.plugin(ToolRuntime)
 await root.plugin(LocalFileSystem)
+await root.plugin(WorkerThreadCodeRuntime) // real run_code worker runtime
 await root.plugin(AgentPresets, { default: 'rptc-test', roots: [{ path: fileURLToPath(probeRoot), trust: 'user' }], includeUserRoot: false })
 
 const signal = new AbortController().signal
@@ -170,6 +172,64 @@ console.log('gen3 mounted')
 const gone2 = await root.tools.execute({ callId: 'probe:gone2', name: 'probe_chain', arguments: { v: 'x' }, signal, agent })
 assert.equal(gone2.isError, true, 'tool gone after block cleared')
 console.log('block cleared, tool gone after remount')
+
+// ── program steps: FULL run_code inside a solidified tool ──────────────────
+// The REAL worker-thread runtime executes the program; the `tools` bindings
+// dispatch back through the REAL pipeline (probe_echo is a real registration).
+await runTool('rptc_define', {
+  name: 'prog_echo',
+  description: 'runs a program that calls probe_echo',
+  parameters: { v: { type: 'string' } },
+  output: { schema: { type: 'string' } },
+  steps: [{ program: 'return await tools.probe_echo({ x: $params.v })' }],
+})
+const progOut = await runTool('prog_echo', { v: 'hi' })
+assert.equal(progOut, 'echo:hi', 'program step ran in the real worker and dispatched through the pipeline')
+
+// earlier tool steps are visible inside the program ($1 consts)
+await runTool('rptc_define', {
+  name: 'prog_chain',
+  description: 'tool step then program step',
+  parameters: { v: { type: 'string' } },
+  output: { schema: { type: 'string' } },
+  steps: [
+    { tool: 'probe_echo', args: { x: '$params.v' } },
+    { program: 'return $1 + "!"' },
+  ],
+})
+const chainOut = await runTool('prog_chain', { v: 'yo' })
+assert.equal(chainOut, 'echo:yo!', '$1 const flows from a tool step into the program')
+
+// concurrency inside the program: both bindings resolve
+await runTool('rptc_define', {
+  name: 'prog_parallel',
+  description: 'Promise.all inside a program',
+  parameters: { a: { type: 'string' }, b: { type: 'string' } },
+  output: { schema: { type: 'string' } },
+  steps: [{
+    program: `const [x, y] = await Promise.all([
+      tools.probe_echo({ x: $params.a }),
+      tools.probe_echo({ x: $params.b }),
+    ])
+    return x + '|' + y`,
+  }],
+})
+const parOut = await runTool('prog_parallel', { a: '1', b: '2' })
+assert.equal(parOut, 'echo:1|echo:2', 'concurrent binding calls both dispatch and resolve')
+
+// a program failure is attributed to the step
+await runTool('rptc_define', {
+  name: 'prog_bad',
+  description: 'program that throws',
+  parameters: {},
+  output: { schema: { type: 'string' } },
+  steps: [{ program: 'const x = undefined; return x.y' }],
+})
+const badOut = await root.tools.execute({ callId: 'probe:prog-bad', name: 'prog_bad', arguments: {}, signal, agent })
+assert.equal(badOut.isError, true, 'program failure is a tool error')
+assert.ok(badOut.error.message.includes('program step failed'), `runtime error surfaced: ${badOut.error.message}`)
+
+console.log('program-step integration passed (real worker runtime)')
 
 console.log('ALL INTEGRATION CHECKS PASSED')
 process.exit(0)
